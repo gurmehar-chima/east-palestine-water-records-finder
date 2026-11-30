@@ -1,3 +1,70 @@
+# Library kiosk prototypes
+
+This repository holds two touchscreen kiosk pages built for public libraries:
+
+| Kiosk | Folder | Live web version |
+|---|---|---|
+| **Athens Energy Projects Info Desk** (final, combined layout) | [`athens/`](athens/) | [gurmehar-chima.github.io/east-palestine-water-records-finder/athens/](https://gurmehar-chima.github.io/east-palestine-water-records-finder/athens/) |
+| East Palestine Water Records Finder (earlier prototypes A and B) | repository root and [`draft-b/`](draft-b/) | [Layout A](https://gurmehar-chima.github.io/east-palestine-water-records-finder/) · [Layout B](https://gurmehar-chima.github.io/east-palestine-water-records-finder/draft-b/) |
+
+## Athens Energy Projects Info Desk
+
+A kiosk for the **Athens Public Library** that helps residents who may not be informed about the topic, or comfortable with technology, learn about two proposed energy projects near Athens, Ohio:
+
+- **The Piketon data center and gas power plants:** the PORTS-Pike Technology Campus, a 10-gigawatt AI data center on the former Portsmouth Gaseous Diffusion Plant site, about 50 miles west of Athens, powered by about 9.2–10 gigawatts of new natural gas plants
+- **The Meigs County nuclear plant:** Elementl Power's proposed plant of up to 1.5 gigawatts, using about five BWRX-300 small modular reactors, in Letart Township, about 30 miles south of Athens
+
+![Athens start screen](docs/screenshots/athens-home.png)
+
+### What's in it
+
+It **combines the two East Palestine prototypes**. It keeps Layout B's big-button start screen with Home, Back and "You are here," and adds Layout A's search box right on the start screen. Everything else carries over: the larger text, help tour, idle warning, animations, AI helper, live data and the green/yellow/red lights.
+
+| Start-screen button | What it shows |
+|---|---|
+| **The two projects** | A simple distance map, an "at a glance" card for each project, then plain-language answers to common questions. Each answer shows its source and date, and a "What people are saying" section puts supporters' and concerned residents' views side by side. |
+| **Look something up** | Short answers plus links to official pages and news |
+| **Ask a question in my own words** | The AI helper (Ollama, in-browser WebLLM, or Claude on the preview link), limited to the kiosk's sourced facts |
+| **Today's air, weather and river** | Live Athens air quality, fine dust, weather and the Hocking River (USGS 03159500), with green/yellow/red lights |
+| **Have your say** | The Dec. 10, 2026 Ohio Power Siting Board hearing, steps for speaking at a hearing, and how to send a written comment |
+| **Talk to a person** | Library staff, the Athens City-County Health Department, PUCO/OPSB, the Ohio Consumers' Counsel and the NRC |
+
+| Project page | Have your say |
+|---|---|
+| ![Piketon project page](docs/screenshots/athens-project.png) | ![Have your say](docs/screenshots/athens-say.png) |
+
+### Neutral by design
+
+The kiosk **takes no side** on whether either project should be built. Questions in these categories go to a referral page and never reach the AI:
+
+- whether a project should be built ("Should Athens oppose…?")
+- whether something is safe for you
+- your own health or personal risk
+- your electric bill
+- property, insurance or moving
+- legal matters
+
+Opinion questions get the "What people are saying" view and the "Have your say" steps instead.
+
+### Sources (checked November 30, 2026)
+
+- [The Athens Messenger, Nov. 6, 2026](https://www.athensmessenger.com/news/possible-piketon-data-center-emissions-worry-residents-today/article_1899281f-8652-4a6e-b135-7149a096e6d2.html): Athens City Council discussion and downwind health concerns
+- [The Post, Nov. 10, 2026](https://www.thepostathens.com/article/2026/11/nuclear-power-meigs-county-southeast-ohio): Meigs County nuclear plan
+- [U.S. Department of Energy, Mar. 24, 2026](https://www.energy.gov/em/articles/partnership-ensures-affordable-energy-powers-ai-future-portsmouth-site): Piketon data center announcement
+- [World Nuclear News, June 19, 2026](https://wnn.world-nuclear.org/articles/elementl-power-plans-bwrx-300-smrs-in-ohio): reactor details and timeline
+- [WSRW News, Nov. 14, 2026](https://wsrw.iheart.com/content/2026-11-14-public-meetings-on-part-of-massive-data-center-planned-for-pike-county/) and [Buckeye Environmental Network](https://benohio.org/ports-pike-technology-campus-related-infrastructure-and-potential-cumulative-impacts/) (an advocacy group, labeled as such): hearing dates, power lines and which agencies decide what
+- [NRC licensing](https://www.nrc.gov/regulations-legislation/fact-sheets-brochures/backgrounder-on-nuclear-power-plant-licensing-process), [NRC public involvement](https://www.nrc.gov/licensing-applications/public-involvement-in-licensing), and an [OPSB hearing notice](https://content.govdelivery.com/accounts/OHPUC/bulletins/42b0fab) for how public participation works
+
+All facts, sources, links and contacts are at the top of the script in `athens/index.html` (sections 1 and 7b), so staff can update them in one place. Update `CORPUS_UPDATED` whenever they're rechecked.
+
+### Testing
+
+```bash
+node tests/athens-test.js     # 34 checks: routing, sources on every fact, AI gate, live data, phone width
+```
+
+---
+
 # Water Records Finder
 
 A front-end prototype of the touchscreen kiosk planned for the **East Palestine Memorial Public Library** in East Palestine, Ohio. The kiosk helps local residents find, read and understand official water, air and soil information published after the February 2023 train derailment.
@@ -182,6 +249,8 @@ When adding red-team questions (the project calls for 75), add them to `ROUTING`
 ```
 index.html               The complete kiosk page, Layout A (HTML, CSS and JavaScript in one file)
 draft-b/index.html       Layout B, generated from index.html by tools/build.js (don't edit by hand)
+athens/index.html        Athens Energy Projects Info Desk (edit directly)
+tests/athens-test.js     Tests for the Athens kiosk
 tools/build.js           Builds draft-b/ and the claude.ai preview files in dist/ (not committed)
 link.md                  Link to the claude.ai preview of the page
 tests/smoke-test.js      Routing, search, AI-safety and live-chart tests

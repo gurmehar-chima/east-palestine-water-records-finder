@@ -2,6 +2,7 @@
 //   draft-b/index.html            Layout B ("guided"), for GitHub Pages
 //   dist/water-records-finder.html     Layout A for the claude.ai preview (no <html>/<head>/<body>)
 //   dist/water-records-finder-b.html   Layout B for the claude.ai preview
+//   dist/athens-energy-info-desk.html  Athens kiosk for the claude.ai preview
 // Run:  node tools/build.js [claude.ai link for Layout B]
 const fs = require("fs"), path = require("path");
 const root = path.resolve(__dirname, "..");
@@ -26,4 +27,7 @@ const strip = (html, layout) => {
 fs.mkdirSync(path.join(root, "dist"), { recursive: true });
 fs.writeFileSync(path.join(root, "dist", "water-records-finder.html"), strip(src, "classic"));
 fs.writeFileSync(path.join(root, "dist", "water-records-finder-b.html"), strip(guided, "guided"));
+// Athens Energy Projects Info Desk (already uses the combined guided layout).
+const athens = fs.readFileSync(path.join(root, "athens", "index.html"), "utf8");
+fs.writeFileSync(path.join(root, "dist", "athens-energy-info-desk.html"), strip(athens, "guided"));
 console.log("built draft-b/index.html and dist/");
