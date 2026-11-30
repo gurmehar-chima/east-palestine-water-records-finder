@@ -528,6 +528,12 @@ th button{background:none;border:0;padding:0;cursor:pointer;text-transform:inher
 }
 @media (max-width:620px){ .glance.wide{grid-template-columns:minmax(0,1fr)} .date-card{flex-direction:column} }
 
+.alerts-card{margin:12px 0 4px}
+.alerts-card .aqi-top{align-items:center}
+.alerts-card .v.small,.ltile .vtext{font-size:1.25rem;font-weight:800;line-height:1.25}
+.alert-list{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:10px}
+.alert-list li{padding:10px 12px;border-radius:10px;background:var(--bg)}
+.dotl{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
 /* print preview (shared-link mode) */
 .sheet-preview{background:#fff;color:#111;border:2px solid var(--line);border-radius:10px;padding:22px 26px;margin-top:12px;font-size:.9rem;overflow-x:auto}
 .sheet-preview h1{font-size:1.4rem}
@@ -816,6 +822,9 @@ const GLOSSARY = [
   {id:"portsmouth", term:"Portsmouth Gaseous Diffusion Plant", match:["portsmouth","gaseous diffusion","uranium enrichment","enrichment"],
    def:"A former federal plant in Piketon that enriched uranium for many years. The U.S. Department of Energy is cleaning up the site and making land available for new uses.",
    ex:"The data center is planned on part of this site."},
+  {id:"alerts", term:"Weather alerts: advisory, watch and warning", match:["weather alert","advisory","warning","\\bwatch\\b"],
+   def:"The National Weather Service issues alerts. An advisory means weather that is less serious but can still cause problems. A watch means dangerous weather is possible. A warning means dangerous weather is happening or about to happen.",
+   ex:"On this kiosk, a warning shows a red light, and an advisory or watch shows a yellow light."},
   {id:"cfs", term:"ft³/s (cubic feet per second)", match:["\\bcfs\\b","cubic feet per second","ft3/s","ft³/s","stream flow","streamflow","river flow"],
    def:"How much water flows past a point in a river each second. One cubic foot of water is about 7½ gallons.",
    ex:"The colored light compares the Hocking River's flow with the same date in past years, using USGS records. Green means normal (between the 25th and 75th percentile). Yellow means below or above normal. Red means much below normal (lowest 10%) or much above normal (highest 10%), such as after heavy rain. Flow does not measure water quality."},
@@ -1738,7 +1747,7 @@ async function loadAir(){
   LIVE.air = {time:now, series, current:j.current||{}, units:j.hourly_units||{}};
 }
 async function loadWeather(){
-  const cur = "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m";
+  const cur = "temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m";
   const hr = "temperature_2m,wind_speed_10m,relative_humidity_2m,precipitation";
   const u = `https://api.open-meteo.com/v1/forecast?latitude=${LIVE.lat}&longitude=${LIVE.lon}&current=${cur}&hourly=${hr}&past_days=2&forecast_days=1&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=GMT`;
   const j = await (await fetchT(u)).json();
@@ -1786,7 +1795,7 @@ async function loadWater(){
 async function liveRefresh(){
   if(LIVE.loading) return;
   LIVE.loading = true; document.querySelectorAll(".live-wrap").forEach(el=>el.classList.add("refreshing"));
-  const jobs = {air:loadAir, wx:loadWeather, water:loadWater, flowStats:loadFlowStats};
+  const jobs = {air:loadAir, wx:loadWeather, water:loadWater, flowStats:loadFlowStats, alerts:loadAlerts, obs:loadObs};
   await Promise.all(Object.entries(jobs).map(async([k,fn])=>{ try{ await fn(); LIVE.err[k]=null; }catch(e){ LIVE.err[k]=e.message||"unavailable"; } }));
   LIVE.loading = false; LIVE.lastCheck = new Date(); LIVE.nextAt = Date.now()+LIVE.refreshMs;
   clearTimeout(LIVE.timer); LIVE.timer = setTimeout(liveRefresh, LIVE.refreshMs);
@@ -1801,11 +1810,13 @@ function liveStart(){
     el.textContent = `next update in ${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
   }, 1000);
 }
-function liveAllFailed(){ return LIVE.lastCheck && LIVE.err.air && LIVE.err.wx && LIVE.err.water; }
+function liveAllFailed(){ return LIVE.lastCheck && LIVE.err.air && LIVE.err.wx && LIVE.err.water && LIVE.err.obs && LIVE.err.alerts; }
 function liveSummaryText(){
   const out = [];
   if(LIVE.air){ const c=LIVE.air.current; out.push(`- Air (modeled estimate for the Athens area, Copernicus CAMS via Open-Meteo, ${fmtDayTime(LIVE.air.time)}): US AQI ${c.us_aqi} (${aqiCat(c.us_aqi).label}); PM2.5 ${c.pm2_5} µg/m³; ozone ${c.ozone} µg/m³; nitrogen dioxide ${c.nitrogen_dioxide} µg/m³.`); }
-  if(LIVE.wx){ const c=LIVE.wx.current; out.push(`- Weather (Open-Meteo, ${fmtDayTime(LIVE.wx.time)}): ${c.temperature_2m}°F, humidity ${c.relative_humidity_2m}%, wind ${c.wind_speed_10m} mph from the ${compass(c.wind_direction_10m)}.`); }
+  const cw = currentWx();
+  if(cw) out.push(`- Weather (${cw.src==="obs"?"measured at the NWS station at Ohio University Airport":"Open-Meteo model"}, ${fmtDayTime(cw.time)}): ${Math.round(cw.tempF)}°F, feels like ${Math.round(cw.feelsF)}°F, humidity ${cw.rh===null?"unknown":Math.round(cw.rh)+"%"}, wind ${cw.windMph===null?"unknown":Math.round(cw.windMph)+" mph"}.`);
+  if(LIVE.alerts) out.push(`- National Weather Service alerts for Athens: ${LIVE.alerts.length?LIVE.alerts.map(a=>a.event).join("; "):"none"}.`);
   if(LIVE.water){ const s=LIVE.water.series; const f=s["00060"]; const g=s["00065"]; out.push(`- River gauge (USGS 03159500, Hocking River at Athens; measures flow and level, not water quality): ${f?"flow "+f[f.length-1].v+" ft³/s":""}${f&&g?", ":""}${g?"level "+g[g.length-1].v+" ft":""} at ${fmtDayTime(LIVE.water.time)}.`); }
   return out.join("\n");
 }
@@ -1898,6 +1909,85 @@ async function flowStatsLegacy(mm, dd){
 function pm25LightSub(pl){ return pl ? `24-hour average ${fmtNum(Math.round(pl.avg*10)/10)} µg/m³ · EPA's ranges: green up to 9, yellow up to 35.4, red above` : ""; }
 function flowLightSub(fl){ const st=LIVE.flowStats; return fl&&st ? `Compared with this date in past years${st.years?` (${st.years})`:""}: normal is ${fmtNum(Math.round(st.p25))}–${fmtNum(Math.round(st.p75))} ft³/s` : "No comparison with past years is available right now"; }
 
+/* ---- National Weather Service: official alerts + measured weather at Ohio University Airport (KUNI) ---- */
+async function loadAlerts(){
+  const res = await fetchT(`https://api.weather.gov/alerts/active?point=${LIVE.lat},${LIVE.lon}`);
+  if(!res.ok) throw new Error("HTTP "+res.status);
+  const j = await res.json();
+  LIVE.alerts = (j.features||[]).map(f=>f.properties).filter(p=>p && p.event)
+    .map(p=>({event:p.event, headline:p.headline||p.event, ends:p.ends||p.expires||null, severity:p.severity||""}));
+}
+async function loadObs(){
+  const res = await fetchT("https://api.weather.gov/stations/KUNI/observations/latest");
+  if(!res.ok) throw new Error("HTTP "+res.status);
+  const p = (await res.json()).properties || {};
+  const val = o => (o && o.value!==null && o.value!==undefined) ? o.value : null;
+  const toF = o => { const c = val(o); return c===null ? null : c*9/5+32; };
+  const toMph = o => { const x = val(o); if(x===null) return null; return /m_s-1/.test(o.unitCode||"") ? x*2.23694 : x*0.621371; };
+  const t = new Date(p.timestamp);
+  if(!p.timestamp || Date.now()-t > 3*3600e3) throw new Error("no recent observation");
+  LIVE.obs = {time:t, text:p.textDescription||"", tempF:toF(p.temperature), heatF:toF(p.heatIndex), chillF:toF(p.windChill),
+              windMph:toMph(p.windSpeed), gustMph:toMph(p.windGust), windDir:val(p.windDirection), rh:val(p.relativeHumidity)};
+  if(LIVE.obs.tempF===null){ LIVE.obs = null; throw new Error("no temperature reported"); }
+}
+/* Weather Service alert words: a Warning is red; an Advisory, Watch or Statement is yellow. */
+const nwsAlertLevel = ev => /warning|emergency/i.test(ev) ? "r" : "y";
+function alertLight(){
+  if(!LIVE.alerts) return null;
+  if(!LIVE.alerts.length) return {level:"g", label:"No weather alerts"};
+  const lv = LIVE.alerts.some(a=>nwsAlertLevel(a.event)==="r") ? "r" : "y";
+  return {level:lv, label: LIVE.alerts.length===1 ? LIVE.alerts[0].event : `${LIVE.alerts.length} alerts in effect`};
+}
+/* Wind: NWS Charleston, W.Va. office criteria (covers southeast Ohio). Wind Advisory: sustained 30–39 mph or gusts 46–57.
+   High Wind Warning: sustained 40+ mph or gusts 58+. */
+function windLight(sus, gust){
+  if(sus===null || sus===undefined) return null;
+  if(sus>=40 || (gust||0)>=58) return {level:"r", label:"High-wind warning level"};
+  if(sus>=30 || (gust||0)>=46) return {level:"y", label:"Wind advisory level"};
+  return {level:"g", label:"Below advisory level"};
+}
+/* Heat: NWS Charleston office. Heat Advisory: heat index 100–104 °F. Extreme Heat Warning: 105 °F+.
+   Cold: the kiosk shows the Weather Service's own cold alerts when one is in effect. */
+function tempLight(feelsF){
+  const cold = (LIVE.alerts||[]).find(a=>/cold|wind chill|freeze|frost/i.test(a.event));
+  if(cold) return {level:nwsAlertLevel(cold.event), label:cold.event};
+  if(feelsF===null || feelsF===undefined) return null;
+  if(feelsF>=105) return {level:"r", label:"Extreme heat warning level"};
+  if(feelsF>=100) return {level:"y", label:"Heat advisory level"};
+  return {level:"g", label:"No heat or cold alert"};
+}
+/* EPA Air Quality Index breakpoints (40 CFR Part 58, Appendix G). Ozone uses an 8-hour average; NO2 a 1-hour value.
+   Open-Meteo reports µg/m³: ozone ppb = µg/m³ × 0.509, NO2 ppb = µg/m³ × 0.531 (at 25 °C). */
+function ozoneLight(series){
+  if(!series || !series.length) return null;
+  const pts = series.slice(-8), ppb = Math.round(pts.reduce((a,p)=>a+p.v,0)/pts.length*0.509);
+  return Object.assign({ppb}, ppb<=54?{level:"g",label:"Good"}:ppb<=70?{level:"y",label:"Moderate"}:{level:"r",label:ppb<=85?"Unhealthy for sensitive groups":"Unhealthy"});
+}
+function no2Light(v){
+  if(v===null || v===undefined) return null;
+  const ppb = Math.round(v*0.531);
+  return Object.assign({ppb}, ppb<=53?{level:"g",label:"Good"}:ppb<=100?{level:"y",label:"Moderate"}:{level:"r",label:ppb<=360?"Unhealthy for sensitive groups":"Unhealthy"});
+}
+/* Current weather: measured at the NWS station when available, otherwise the computer model. */
+function currentWx(){
+  const o = LIVE.obs, w = LIVE.wx, wc = w ? w.current : {};
+  const pick = (a,b) => (a!==null && a!==undefined) ? a : (b!==undefined ? b : null);
+  if(o) return {src:"obs", time:o.time, text:o.text, tempF:o.tempF, feelsF:pick(o.heatF, pick(o.chillF, o.tempF)),
+                windMph:pick(o.windMph, wc.wind_speed_10m), gustMph:pick(o.gustMph, wc.wind_gusts_10m), windDir:pick(o.windDir, wc.wind_direction_10m), rh:pick(o.rh, wc.relative_humidity_2m)};
+  if(w) return {src:"model", time:w.time, text:"", tempF:wc.temperature_2m, feelsF:pick(wc.apparent_temperature, wc.temperature_2m),
+                windMph:wc.wind_speed_10m, gustMph:wc.wind_gusts_10m, windDir:wc.wind_direction_10m, rh:wc.relative_humidity_2m};
+  return null;
+}
+const windPhrase = cw => cw.windMph===null ? "" : `${cap(windWord(cw.windMph))}${cw.windDir!==null && cw.windMph>=1 ? " from the "+compassWord(cw.windDir) : ""}`;
+function alertsCardHTML(){
+  const al = alertLight();
+  if(!al) return `<div class="card alerts-card"><div class="aqi-top"><div><span class="k">Weather Service alerts</span><span class="v small">Not available right now</span></div>${lightChip("n","Not checked")}</div></div>`;
+  return `<div class="card alerts-card"><div class="aqi-top"><div><span class="k">National Weather Service alerts for Athens</span>
+      <span class="v small">${LIVE.alerts.length?esc(al.label):"None right now"}</span></div>${lightChip(al.level, al.level==="g"?"No alerts":al.level==="r"?"Warning":"Advisory or watch")}<button class="info" data-term="alerts">What do the alert words mean?</button></div>
+    ${LIVE.alerts.length?`<ul class="alert-list">${LIVE.alerts.map(a=>`<li><span class="dotl l-${nwsAlertLevel(a.event)}" style="background:${LIGHT[nwsAlertLevel(a.event)].sw}"></span><b>${esc(a.event)}</b>${a.ends?` · until ${fmtDayTime(new Date(a.ends))}`:""}<br><span class="muted">${esc(a.headline)}</span></li>`).join("")}</ul>`:`<p class="muted" style="margin:8px 0 0">Green means the Weather Service has no watches, warnings or advisories for Athens right now.</p>`}
+  </div>`;
+}
+
 function aqiChip(v){ const c=aqiCat(v); return `<span class="aqi-chip"><i style="background:${c.sw}"></i>${esc(c.label)}</span>`; }
 const last = s => s && s.length ? s[s.length-1] : null;
 
@@ -1911,7 +2001,10 @@ function renderLiveStrip(){
     ${loading?"":`<p class="plain-live">${livePlainSummary()}</p>`}
     <div class="ltiles stagger">
       ${tile("Air quality", a?countHTML(a.current.us_aqi):"—", a?"Lower numbers mean cleaner air":"", a?aqiChip(a.current.us_aqi):"", "aqi", loading)}
-      ${tile("Temperature", w?countHTML(Math.round(w.current.temperature_2m))+"°F":"—", w?`${cap(windWord(w.current.wind_speed_10m))} from the ${compassWord(w.current.wind_direction_10m)}`:"", "", "", loading)}
+      ${(()=>{ const al = alertLight();
+        return tile("Weather alerts", al ? (LIVE.alerts.length ? `<span class="vtext">${esc(al.label)}</span>` : "None") : "—", al ? "From the National Weather Service" : (loading?"":"Not available right now"), al?lightChip(al.level, al.level==="g"?"No alerts":al.level==="r"?"Warning":"Advisory or watch"):"", "alerts", loading); })()}
+      ${(()=>{ const cw = currentWx(); const tl = cw ? tempLight(cw.feelsF) : null;
+        return tile("Temperature", cw?countHTML(Math.round(cw.tempF))+"°F":"—", cw?`Feels like ${Math.round(cw.feelsF)}°F · ${windPhrase(cw)}`:"", tl?lightChip(tl.level, tl.label):"", "", loading); })()}
       ${(()=>{ const pl = a ? pm25Light(a.series.pm2_5) : null;
         return tile("Fine dust in the air", a?countHTML(a.current.pm2_5,1)+" <small>µg/m³</small>":"—", a?(pl?`Based on the 24-hour average (${fmtNum(Math.round(pl.avg*10)/10)})`:"Computer-model estimate"):"", pl?lightChip(pl.level, pl.label):"", "pm25", loading); })()}
       ${(()=>{ const fl = lf ? flowLight(lf.v) : null;
@@ -1922,7 +2015,7 @@ function renderLiveStrip(){
 }
 function liveUnavailableHTML(){
   let embedded=false; try{ embedded = window.self!==window.top; }catch(e){ embedded=true; }
-  return `<div class="banner"><div><strong>Live readings couldn't load here.</strong>${embedded?`This preview link can't reach outside data sources. Open the live web version to see readings that update automatically: <a href="${LIVE_PAGE_URL}" target="_blank" rel="noopener">${LIVE_PAGE_URL.replace(/^https:\/\//,"")}</a>`:"The data sources didn't respond. The kiosk will keep trying every 5 minutes."}</div></div>`;
+  return `<div class="banner"><div><strong>Live readings couldn't load here.</strong>${embedded?`This preview link isn't allowed to fetch live data from outside websites. The live web version shows real readings that update every 5 minutes, with the green, yellow and red lights.<br><a class="btn btn-primary" style="margin-top:10px" href="${LIVE_PAGE_URL}" target="_blank" rel="noopener">Open the live version ↗</a>`:"The data sources didn't respond. The kiosk will keep trying every 5 minutes."}</div></div>`;
 }
 
 function renderLive(){
@@ -1958,8 +2051,10 @@ function drawLive(){
     <div class="ltiles stagger">
       ${(()=>{ const pl = pm25Light(a.series.pm2_5);
         return tile("Fine dust (PM2.5)", countHTML(c.pm2_5,1)+" <small>µg/m³</small>", (pl?pm25LightSub(pl)+"<br>":"")+(trendHTML(trend(a.series.pm2_5,6),6)||""), pl?lightChip(pl.level, pl.label):"", "pm25"); })()}
-      ${tile("Ozone", countHTML(c.ozone)+" <small>µg/m³</small>", trendHTML(trend(a.series.ozone,6),6)||"A gas that forms in sunlight", "", "ozone")}
-      ${tile("Nitrogen dioxide", countHTML(c.nitrogen_dioxide,1)+" <small>µg/m³</small>", trendHTML(trend(a.series.nitrogen_dioxide,6),6)||"Mostly from vehicles and furnaces", "", "no2")}
+      ${(()=>{ const ol = ozoneLight(a.series.ozone);
+        return tile("Ozone", countHTML(c.ozone)+" <small>µg/m³</small>", (ol?`8-hour average about ${ol.ppb} ppb · EPA's ranges: green up to 54, yellow up to 70, red above<br>`:"")+(trendHTML(trend(a.series.ozone,6),6)||""), ol?lightChip(ol.level, ol.label):"", "ozone"); })()}
+      ${(()=>{ const nl = no2Light(c.nitrogen_dioxide);
+        return tile("Nitrogen dioxide", countHTML(c.nitrogen_dioxide,1)+" <small>µg/m³</small>", (nl?`About ${nl.ppb} ppb · EPA's ranges: green up to 53, yellow up to 100, red above<br>`:"")+(trendHTML(trend(a.series.nitrogen_dioxide,6),6)||""), nl?lightChip(nl.level, nl.label):"", "nox"); })()}
     </div>
     <div class="lgrid">
       ${chartBox("ch-aqi","Air Quality Index, last 2 days","The dashed lines show where EPA's “Good” range (up to 50) and “Moderate” range (up to 100) end. Lower is cleaner.")}
@@ -1975,23 +2070,28 @@ function drawLive(){
   } else html += `<div class="absent"><p style="margin:0">Air readings aren't available right now. The kiosk will try again by itself.</p></div>`;
   html += `</section>`;
   // WEATHER
-  html += `<section class="lsec"><h2>Weather</h2>`;
-  if(w){
-    const c=w.current;
+  html += `<section class="lsec"><h2>Weather</h2>${alertsCardHTML()}`;
+  const cw = currentWx();
+  if(cw){
+    const tl = tempLight(cw.feelsF), wl = windLight(cw.windMph, cw.gustMph);
     html += `<div class="ltiles stagger">
-      ${tile("Temperature", countHTML(Math.round(c.temperature_2m))+"°F", trendHTML(trend(w.series.temperature_2m,3),3)||`For ${fmtDayTime(w.time)}`)}
-      ${tile("Wind", countHTML(Math.round(c.wind_speed_10m))+" <small>mph</small>", `${cap(windWord(c.wind_speed_10m))} from the ${compassWord(c.wind_direction_10m)} · gusts up to ${Math.round(c.wind_gusts_10m)} mph`, `<span class="wind-arrow" style="transform:rotate(${(c.wind_direction_10m+180)%360}deg)" aria-hidden="true">↑</span>`)}
-      ${tile("Humidity", countHTML(Math.round(c.relative_humidity_2m))+"%", "How much moisture is in the air")}
-      ${tile("Rain or snow", c.precipitation>0?fmtNum(c.precipitation)+" <small>in</small>":"None", c.precipitation>0?"In the last hour":"None in the last hour")}
+      ${tile("Temperature", countHTML(Math.round(cw.tempF))+"°F", `Feels like ${Math.round(cw.feelsF)}°F${cw.text?" · "+esc(cw.text):""}<br>Heat levels: yellow at a heat index of 100°F, red at 105°F`, tl?lightChip(tl.level, tl.label):"")}
+      ${tile("Wind", cw.windMph!==null?countHTML(Math.round(cw.windMph))+" <small>mph</small>":"—", `${windPhrase(cw)}${cw.gustMph?` · gusts up to ${Math.round(cw.gustMph)} mph`:""}<br>Yellow at 30 mph (gusts 46), red at 40 mph (gusts 58)`, (wl?lightChip(wl.level, wl.label):"")+(cw.windDir!==null&&cw.windMph>=1?`<span class="wind-arrow" style="transform:rotate(${(cw.windDir+180)%360}deg)" aria-hidden="true">↑</span>`:""))}
+      ${tile("Humidity", cw.rh!==null?countHTML(Math.round(cw.rh))+"%":"—", "How much moisture is in the air")}
+      ${w?tile("Rain or snow", w.current.precipitation>0?fmtNum(w.current.precipitation)+" <small>in</small>":"None", w.current.precipitation>0?"In the last hour":"None in the last hour"):""}
     </div>
-    <div class="lgrid">
-      ${chartBox("ch-temp","Temperature, last 2 days","Degrees Fahrenheit (°F)")}
-      ${chartBox("ch-wind","Wind speed, last 2 days","Miles per hour (mph)")}
+    <p class="source">${cw.src==="obs"?`Temperature, wind and humidity were <b>measured at ${fmtTime(cw.time)}</b> by the <a href="https://forecast.weather.gov/data/obhistory/KUNI.html" target="_blank" rel="noopener">National Weather Service station at Ohio University Airport</a> (KUNI), near Athens.`:`The measured station reading isn't available, so these are <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> computer-model estimates for Athens.`}
+      Alerts come from the <a href="https://www.weather.gov/rlx/" target="_blank" rel="noopener">National Weather Service</a>. Wind and heat color levels follow the advisory and warning levels of the Weather Service office in Charleston, W.Va., which serves southeast Ohio. For cold, the light turns yellow or red only when the Weather Service issues a cold alert.</p>`;
+  } else html += `<div class="absent"><p style="margin:0">Weather isn't available right now. The kiosk will try again by itself.</p></div>`;
+  if(w){
+    html += `<div class="lgrid">
+      ${chartBox("ch-temp","Temperature, last 2 days","Degrees Fahrenheit (°F) · computer-model estimate")}
+      ${chartBox("ch-wind","Wind speed, last 2 days","Miles per hour (mph) · computer-model estimate")}
     </div>
-    <p class="source">Where this comes from: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> weather model data for Athens. The arrow shows which way the wind is blowing. For reference, Piketon is about 50 miles west of Athens and the Meigs County site is about 30 miles south.</p>`;
+    <p class="source">Charts: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> weather model data for Athens. For reference, Piketon is about 50 miles west of Athens and the Meigs County site is about 30 miles south.</p>`;
     LIVE_CHARTS.push(["ch-temp", w.series.temperature_2m, {unit:"°F", fmt:v=>Math.round(v)}]);
     LIVE_CHARTS.push(["ch-wind", w.series.wind_speed_10m, {unit:"mph", zero:true, fmt:v=>Math.round(v)}]);
-  } else html += `<div class="absent"><p style="margin:0">Weather isn't available right now. The kiosk will try again by itself.</p></div>`;
+  }
   html += `</section>`;
   // WATER
   html += `<section class="lsec"><h2>Hocking River at Athens</h2>`;
@@ -2138,7 +2238,9 @@ function livePlainSummary(){
   const out = [];
   const a = LIVE.air, w = LIVE.wx, wt = LIVE.water;
   if(a){ const v=a.current.us_aqi; out.push(`The Air Quality Index is <b>${v}</b>, which is in EPA's <b>“${esc(aqiCat(v).label)}”</b> range.`); }
-  if(w){ const c=w.current; out.push(`It is <b>${Math.round(c.temperature_2m)}°F</b> with ${windWord(c.wind_speed_10m)} from the ${compassWord(c.wind_direction_10m)}.`); }
+  const cw = currentWx();
+  if(cw) out.push(`It is <b>${Math.round(cw.tempF)}°F</b>${cw.src==="obs"?" (measured)":""} with ${windWord(cw.windMph||0)}${cw.windDir!==null&&cw.windMph>=1?" from the "+compassWord(cw.windDir):""}.`);
+  if(LIVE.alerts){ out.push(LIVE.alerts.length ? `The National Weather Service has <b>${LIVE.alerts.length===1?"a "+esc(LIVE.alerts[0].event):LIVE.alerts.length+" alerts"}</b> in effect for Athens.` : `There are <b>no weather alerts</b> for Athens.`); }
   if(a){ const pl=pm25Light(a.series.pm2_5); if(pl) out.push(`Fine dust over the last 24 hours is in EPA's <b>“${esc(pl.label)}”</b> range.`); }
   if(wt && wt.series["00060"]){ const lf=last(wt.series["00060"]), fl=flowLight(lf.v), t=trend(wt.series["00060"],6);
     out.push(fl ? `The Hocking River's flow is <b>${esc(fl.label.toLowerCase())}</b>${fl.level==="g"?"":" for this time of year"}.` : `The Hocking River's flow is <b>${t?t.word:"being measured"}</b>${t?" compared with 6 hours ago":""}.`); }
@@ -2476,7 +2578,7 @@ document.querySelectorAll("[data-mult]").forEach(b=>b.onclick=()=>{
 $("#helpBtn").onclick = ()=>showTour(0);
 
 /* expose for the test harness / evaluation scripts */
-window.KIOSK = {classify:(q)=>{const t=normalize(q); const c=tier3Gate(t); if(c) return {tier:3,cat:c.id}; if(TIER2.test(t)) return {tier:2}; return {tier:(searchFacts(t).length||searchResources(t).length||findGlossary(t).length)?1:0};}, searchFacts, renderProject, renderSay, ask, aiAsk, searchResources, AI, LIVE, state, LAYOUT, showTour, renderPerson, showIdleWarning, pm25Light, flowLight};
+window.KIOSK = {classify:(q)=>{const t=normalize(q); const c=tier3Gate(t); if(c) return {tier:3,cat:c.id}; if(TIER2.test(t)) return {tier:2}; return {tier:(searchFacts(t).length||searchResources(t).length||findGlossary(t).length)?1:0};}, searchFacts, renderProject, renderSay, ask, aiAsk, searchResources, AI, LIVE, state, LAYOUT, showTour, renderPerson, showIdleWarning, pm25Light, flowLight, windLight, tempLight, ozoneLight, no2Light, alertLight, currentWx};
 
 showAcknowledgement();
 </script>

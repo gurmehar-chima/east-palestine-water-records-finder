@@ -25,7 +25,7 @@ It **combines the two East Palestine prototypes**. It keeps Layout B's big-butto
 | **The two projects** | A simple distance map, an "at a glance" card for each project, then plain-language answers to common questions. Each answer shows its source and date, and a "What people are saying" section puts supporters' and concerned residents' views side by side. |
 | **Look something up** | Short answers plus links to official pages and news |
 | **Ask a question in my own words** | The AI helper (Ollama, in-browser WebLLM, or Claude on the preview link), limited to the kiosk's sourced facts |
-| **Today's air, weather and river** | Live Athens air quality, fine dust, weather and the Hocking River (USGS 03159500), with green/yellow/red lights |
+| **Today's air, weather and river** | Official National Weather Service alerts for Athens, measured weather from the NWS station at Ohio University Airport (KUNI), air quality, fine dust, ozone, nitrogen dioxide and the Hocking River (USGS 03159500), each with a green/yellow/red light where an official level exists |
 | **Have your say** | The Dec. 10, 2026 Ohio Power Siting Board hearing, steps for speaking at a hearing, and how to send a written comment |
 | **Talk to a person** | Library staff, the Athens City-County Health Department, PUCO/OPSB, the Ohio Consumers' Counsel and the NRC |
 
@@ -57,10 +57,23 @@ Opinion questions get the "What people are saying" view and the "Have your say" 
 
 All facts, sources, links and contacts are at the top of the script in `athens/index.html` (sections 1 and 7b), so staff can update them in one place. Update `CORPUS_UPDATED` whenever they're rechecked.
 
+### Live lights (Athens)
+
+| Reading | Green | Yellow | Red | Based on |
+|---|---|---|---|---|
+| Weather alerts | None in effect | Advisory or watch | Warning | [National Weather Service alerts](https://www.weather.gov/rlx/) for Athens (api.weather.gov) |
+| Wind | Below 30 mph (gusts below 46) | 30–39 mph or gusts 46–57 (Wind Advisory level) | 40+ mph or gusts 58+ (High Wind Warning level) | [NWS Charleston, W.Va. criteria](https://www.weather.gov/rlx/criteria) |
+| Temperature (feels like) | No heat or cold alert | Heat index 100–104°F, or an NWS cold advisory | Heat index 105°F+, or an NWS cold warning | NWS Charleston heat criteria; cold uses NWS alerts in effect |
+| Ozone (8-hour) | 0–54 ppb | 55–70 ppb | 71+ ppb | [EPA AQI breakpoints, 40 CFR 58 App. G](https://www.law.cornell.edu/cfr/text/40/appendix-G_to_part_58) |
+| Nitrogen dioxide (1-hour) | 0–53 ppb | 54–100 ppb | 101+ ppb | Same EPA table |
+| Air Quality Index, fine dust, river flow | Same as the East Palestine kiosk (see below) | | | |
+
+The claude.ai preview can't fetch outside data, so live readings only appear on the GitHub Pages version (and on the kiosk itself). The kiosk's network allow-list also needs `api.weather.gov`.
+
 ### Testing
 
 ```bash
-node tests/athens-test.js     # 34 checks: routing, sources on every fact, AI gate, live data, phone width
+node tests/athens-test.js     # 37 checks: routing, sources on every fact, AI gate, live data and lights, phone width
 ```
 
 ---

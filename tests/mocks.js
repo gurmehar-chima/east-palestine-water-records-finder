@@ -32,8 +32,21 @@ function usgsStatsNew(){
   return {type:"FeatureCollection", features:[{type:"Feature", properties:{monitoring_location_id:"USGS-03109500", data:[{parameter_code:"00060",
     values:[{time_of_year:md, time_of_year_type:"day_of_year", computation:"percentile", percentiles:["5","10","25","50","75","90","95"], values:["40","60","110","200","380","650","900"], sample_count:110}]}]}}]};
 }
-async function install(page, {ollama=true, webgpu=false, stats="new", aiText="Vinyl chloride is a gas used to make PVC plastic. See ToxFAQs: Vinyl Chloride (https://wwwn.cdc.gov/TSP/ToxFAQs/ToxFAQsDetails.aspx?faqid=281&toxid=51). A made-up link: https://example.com/fake. Print this page and talk to a librarian for more help."}={}){
+// National Weather Service: active alerts and the latest observation at Ohio University Airport (KUNI).
+function nwsAlerts(mode){
+  if(mode!=="wind") return {type:"FeatureCollection", features:[]};
+  return {type:"FeatureCollection", features:[{properties:{event:"Wind Advisory", headline:"Wind Advisory issued for Athens County", severity:"Moderate", ends:new Date(Date.now()+6*3600e3).toISOString()}}]};
+}
+function nwsObs(mode){
+  return {properties:{timestamp:new Date(Date.now()-20*60e3).toISOString(), textDescription: mode==="wind"?"Windy":"Cloudy",
+    temperature:{unitCode:"wmoUnit:degC", value:9}, heatIndex:{unitCode:"wmoUnit:degC", value:null}, windChill:{unitCode:"wmoUnit:degC", value:6.5},
+    windSpeed:{unitCode:"wmoUnit:km_h-1", value: mode==="wind"?53:14.8}, windGust:{unitCode:"wmoUnit:km_h-1", value: mode==="wind"?77:null},
+    windDirection:{unitCode:"wmoUnit:degree_(angle)", value:270}, relativeHumidity:{unitCode:"wmoUnit:percent", value:64}}};
+}
+async function install(page, {ollama=true, webgpu=false, stats="new", nws="calm", aiText="Vinyl chloride is a gas used to make PVC plastic. See ToxFAQs: Vinyl Chloride (https://wwwn.cdc.gov/TSP/ToxFAQs/ToxFAQsDetails.aspx?faqid=281&toxid=51). A made-up link: https://example.com/fake. Print this page and talk to a librarian for more help."}={}){
   if(webgpu) await page.addInitScript(WEBGPU_MOCK);
+  await page.route(/api\.weather\.gov\/alerts/, r=> nws==="down" ? r.fulfill({status:503, body:""}) : r.fulfill({json:nwsAlerts(nws), headers:{"access-control-allow-origin":"*"}}));
+  await page.route(/api\.weather\.gov\/stations/, r=> nws==="down" ? r.fulfill({status:503, body:""}) : r.fulfill({json:nwsObs(nws), headers:{"access-control-allow-origin":"*"}}));
   await page.route(/air-quality-api\.open-meteo\.com/, r=>r.fulfill({json:air(), headers:{"access-control-allow-origin":"*"}}));
   await page.route(/\/\/api\.open-meteo\.com/, r=>r.fulfill({json:wx(), headers:{"access-control-allow-origin":"*"}}));
   await page.route(/waterservices\.usgs\.gov/, r=>r.fulfill({json:usgs(), headers:{"access-control-allow-origin":"*"}}));
